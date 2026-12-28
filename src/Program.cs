@@ -4,7 +4,7 @@ namespace Sluice;
 
 internal static class Program
 {
-    private const string Usage = "Sluice.exe [--data <folder>] [--headless --seconds <n> --log <file>]";
+    private const string Usage = "Sluice.exe [--data <folder>] [--headless --seconds <n> --log <file>] [--check <file>]";
 
     [STAThread]
     private static int Main(string[] args)
@@ -13,6 +13,13 @@ internal static class Program
         {
             int at = Array.IndexOf(args, name);
             return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        }
+
+        // "Is anything still being held?" Safe to run while Sluice is open or closed.
+        string? checkFile = Option("--check");
+        if (checkFile != null)
+        {
+            return Check(checkFile);
         }
 
         // Two copies would fight over the network adapter.
@@ -58,9 +65,33 @@ internal static class Program
         return 0;
     }
 
+    /// <summary>Writes what the driver is doing with each adapter: Off means it is not touching the traffic.</summary>
+    private static int Check(string file)
+    {
+        var lines = new List<string>();
+        int result = 0;
+        try
+        {
+            using NdisDriver driver = NdisDriver.Open();
+            lines.Add("driver " + driver.Version());
+            foreach (Adapter adapter in driver.Adapters().Where(found => found.Medium == 0))
+            {
+                lines.Add($"adapter {adapter.Name} mode {driver.GetMode(adapter.Handle)?.ToString() ?? "unknown"}");
+            }
+        }
+        catch (Exception error)
+        {
+            lines.Add(error.Message);
+            result = 1;
+        }
+        File.WriteAllLines(file, lines);
+        return result;
+    }
+
     /// <summary>
-    /// Runs the engine with no window, for a set number of seconds, using the rules in the data folder.
-    /// Used to measure that caps work. The time limit is required, so it always lets the network go.
+    /// Runs the engine with no window, for a set number of seconds, using the rules in the data folder
+    /// (read again whenever the file changes). Used to measure that caps work. The time limit is
+    /// required, so it always lets the network go.
     /// </summary>
     private static int Headless(string dataFolder, string? logFile, int seconds, int crashAfter)
     {
@@ -72,7 +103,9 @@ internal static class Program
         using var log = new StreamWriter(logFile, false) { AutoFlush = true };
         try
         {
-            Settings settings = Settings.Load(Path.Combine(dataFolder, "settings.json"));
+            string settingsFile = Path.Combine(dataFolder, "settings.json");
+            Settings settings = Settings.Load(settingsFile);
+            DateTime loadedAt = File.GetLastWriteTimeUtc(settingsFile);
             var usage = new UsageStore(Path.Combine(dataFolder, "usage.json"));
             using (var engine = new Engine(usage))
             {
@@ -87,6 +120,13 @@ internal static class Program
                     {
                         log.WriteLine("crash test: ending without releasing anything");
                         Process.GetCurrentProcess().Kill();
+                    }
+                    if (File.GetLastWriteTimeUtc(settingsFile) != loadedAt)
+                    {
+                        loadedAt = File.GetLastWriteTimeUtc(settingsFile);
+                        settings = Settings.Load(settingsFile);
+                        engine.SetRules(settings.Rules, settings.CapsOn);
+                        log.WriteLine($"rules reloaded on={settings.CapsOn}");
                     }
                     var busy = engine.Snapshot()
                         .Where(app => app.Capped || app.DownRate + app.UpRate > 20_000)

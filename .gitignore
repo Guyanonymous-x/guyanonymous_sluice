@@ -8,3 +8,4 @@ settings.json
 usage.json
 *.unreadable
 *.log
+driver-files/

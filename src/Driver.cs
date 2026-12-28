@@ -83,6 +83,7 @@ internal sealed unsafe class NdisDriver : IDisposable
     private static readonly uint SendToAdapterCode = Code(20);
     private static readonly uint SendToStackCode = Code(21);
     private static readonly uint ReadPacketsCode = Code(22);
+    private static readonly uint GetModeCode = Code(13);
 
     private readonly SafeFileHandle device;
     private readonly IntPtr request;
@@ -142,6 +143,19 @@ internal sealed unsafe class NdisDriver : IDisposable
         *(IntPtr*)input = adapter;
         *(uint*)(input + 8) = (uint)mode;
         return Native.DeviceIoControl(device, SetModeCode, (IntPtr)input, 12, IntPtr.Zero, 0, out _, IntPtr.Zero);
+    }
+
+    /// <summary>What the driver is doing with an adapter's traffic right now, or null if it will not say.</summary>
+    public AdapterMode? GetMode(IntPtr adapter)
+    {
+        byte* buffer = stackalloc byte[12];
+        *(IntPtr*)buffer = adapter;
+        *(uint*)(buffer + 8) = 0;
+        if (!Native.DeviceIoControl(device, GetModeCode, (IntPtr)buffer, 12, (IntPtr)buffer, 12, out _, IntPtr.Zero))
+        {
+            return null;
+        }
+        return (AdapterMode)(*(uint*)(buffer + 8));
     }
 
     public bool SetPacketEvent(IntPtr adapter, IntPtr eventHandle)
