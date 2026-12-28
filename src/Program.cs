@@ -22,6 +22,14 @@ internal static class Program
             return Check(checkFile);
         }
 
+        // "Sluice.exe --exit" asks the running copy to quit and release everything, for scripts and updates.
+        using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Guyanonymous.Sluice.Exit");
+        if (args.Contains("--exit"))
+        {
+            quit.Set();
+            return 0;
+        }
+
         // Two copies would fight over the network adapter.
         using var only = new Mutex(true, @"Local\Guyanonymous.Sluice", out bool first);
         bool headless = args.Contains("--headless");
@@ -52,6 +60,13 @@ internal static class Program
                 form.BeginInvoke(form.Restore);
             }
         }, null, Timeout.Infinite, false);
+        ThreadPool.RegisterWaitForSingleObject(quit, (_, _) =>
+        {
+            if (form.IsHandleCreated && !form.IsDisposed)
+            {
+                form.BeginInvoke(form.Exit);
+            }
+        }, null, Timeout.Infinite, false);
 
         // Build aid: Sluice.exe --picture <file.png> [--page 1] saves a picture of the window and closes.
         string? picture = Option("--picture");
@@ -64,7 +79,7 @@ internal static class Program
                 form.SelectFirstLimited();
                 Application.DoEvents();
                 form.SavePicture(picture, Option("--page") == "1" ? 1 : 0);
-                form.Close();
+                form.Exit();
             };
             form.Shown += (_, _) => later.Start();
         }

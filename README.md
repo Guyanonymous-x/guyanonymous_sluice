@@ -9,8 +9,8 @@ Cap the download and upload speed of any one app on Windows, switch the cap on a
 - **Saved rules.** Limits are remembered. Add, change or remove them at any time, including for apps that are not running.
 - **Live view.** Which apps are on the network, their speed right now, their open connections and who they are talking to.
 - **Usage report.** Downloaded and uploaded totals per app for today, 7 days, 30 days or everything, with CSV export.
-- **Lets go cleanly.** Caps exist only while Sluice is running. Close it and nothing stays limited.
-- **Out of the way.** Minimises to the icon by the clock, and can start with Windows if you want your caps back after a restart.
+- **Lets go cleanly.** Caps exist only while Sluice is running. Exit it and nothing stays limited.
+- **Out of the way.** The X button tucks it into the icon by the clock with your caps still on; **Exit** on that icon quits. It can also start with Windows, so your caps come back after a restart.
 
 ## What you need
 

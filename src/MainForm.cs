@@ -41,6 +41,7 @@ internal sealed class MainForm : Form
     private readonly HashSet<string> added = new(StringComparer.OrdinalIgnoreCase);
     private string? selectedPath;
     private bool filling;
+    private bool exiting;
     private int seconds;
 
     public MainForm(string dataFolder)
@@ -86,6 +87,7 @@ internal sealed class MainForm : Form
         if (StartHidden)
         {
             WindowState = FormWindowState.Minimized;
+            Opacity = 1;
         }
     }
 
@@ -198,7 +200,7 @@ internal sealed class MainForm : Form
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open Sluice", null, (_, _) => Restore());
         menu.Items.Add("Caps on / off", null, (_, _) => ToggleMaster());
-        menu.Items.Add("Exit (releases all caps)", null, (_, _) => Close());
+        menu.Items.Add("Exit (releases all caps)", null, (_, _) => Exit());
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += (_, _) => Restore();
         ResumeLayout(true);
@@ -217,7 +219,8 @@ internal sealed class MainForm : Form
         appGrid.Columns.Add(TextColumn("Connections", 90, true));
         appGrid.Columns[ColumnApp].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         appGrid.CellFormatting += FormatAppCell;
-        appGrid.CellContentClick += CapClicked;
+        // Mouse only: the first tick box has the keyboard when the window opens, and a stray space must not lift a cap.
+        appGrid.CellMouseClick += CapClicked;
         appGrid.SelectionChanged += (_, _) => SelectionMoved();
 
         var editor = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8) };
@@ -311,6 +314,10 @@ internal sealed class MainForm : Form
     protected override void OnLoad(EventArgs args)
     {
         base.OnLoad(args);
+        if (StartHidden)
+        {
+            Opacity = 0; // no flash of the window before it goes to the corner
+        }
         foreach (DataGridViewColumn column in appGrid.Columns.Cast<DataGridViewColumn>().Concat(reportGrid.Columns.Cast<DataGridViewColumn>()))
         {
             if (column.AutoSizeMode != DataGridViewAutoSizeColumnMode.Fill)
@@ -585,9 +592,10 @@ internal sealed class MainForm : Form
         RulesChanged();
     }
 
-    private void CapClicked(object? sender, DataGridViewCellEventArgs click)
+    private void CapClicked(object? sender, DataGridViewCellMouseEventArgs click)
     {
-        if (click.RowIndex < 0 || click.ColumnIndex != ColumnCap || appGrid.Rows[click.RowIndex].Tag is not string path || path.Length == 0)
+        if (click.Button != MouseButtons.Left || click.RowIndex < 0 || click.ColumnIndex != ColumnCap
+            || appGrid.Rows[click.RowIndex].Tag is not string path || path.Length == 0)
         {
             return;
         }
@@ -736,9 +744,41 @@ internal sealed class MainForm : Form
         base.OnResize(args);
         if (WindowState == FormWindowState.Minimized && tray.Icon != null)
         {
-            tray.Visible = true;
-            Hide();
+            HideByClock();
         }
+    }
+
+    private void HideByClock()
+    {
+        tray.Visible = true;
+        Hide();
+    }
+
+    // The X button only puts the window away; caps carry on. Exit is on the icon's menu.
+    // Windows shutting down, or Task Manager ending the program, still closes it properly.
+    protected override void OnFormClosing(FormClosingEventArgs args)
+    {
+        base.OnFormClosing(args);
+        if (exiting || args.CloseReason != CloseReason.UserClosing)
+        {
+            return;
+        }
+        args.Cancel = true;
+        HideByClock();
+        if (!settings.TrayHintShown)
+        {
+            settings.TrayHintShown = true;
+            SaveSettings();
+            tray.ShowBalloonTip(8000, "Sluice is still running",
+                "Your caps stay on. Right-click the icon by the clock and choose Exit to quit. If you cannot see it, look under the ^ arrow.", ToolTipIcon.Info);
+        }
+    }
+
+    /// <summary>Really quits, releasing every cap.</summary>
+    public void Exit()
+    {
+        exiting = true;
+        Close();
     }
 
     protected override void OnFormClosed(FormClosedEventArgs args)

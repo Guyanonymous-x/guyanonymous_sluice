@@ -36,6 +36,8 @@ internal sealed class Settings
 {
     public bool CapsOn { get; set; } = true;
     public bool StartWithWindows { get; set; }
+    /// <summary>The note explaining that the X only hides the window is shown once.</summary>
+    public bool TrayHintShown { get; set; }
     public string Unit { get; set; } = "MB/s";
     public List<AppRule> Rules { get; set; } = new();
 

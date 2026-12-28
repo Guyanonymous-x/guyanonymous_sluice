@@ -33,10 +33,12 @@ A capped app's row turns blue, and its speed settles at about the limit within a
 | Pause every limit | Press **Caps are ON** |
 | Change a limit | Click the app, change the numbers, **Save limit** |
 | Forget a limit | Click the app, **Remove limit** |
-| Keep it running out of the way | Minimise: Sluice moves to the icon by the clock |
+| Keep it running out of the way | Press **X** or minimise: Sluice moves to the icon by the clock, caps still on |
 | Bring the window back | Double-click that icon, or start Sluice again |
-| Have caps back after a restart | Tick **Start with Windows**: Sluice then starts by the clock when you sign in |
-| Stop completely | Close the window. All caps are released |
+| Have caps back after a restart | Tick **Start with Windows**: Sluice then starts by the clock when you sign in. Started by you, it opens its window |
+| Stop completely | Right-click the icon by the clock and choose **Exit**. All caps are released |
+
+Windows often puts new icons under the **^** arrow beside the clock. Drag Sluice's icon out onto the taskbar to keep it in view. From a script, `Sluice.exe --exit` quits it the same way.
 
 A limit belongs to a program file, so every process of that program shares it. If an app updates itself into a new folder, its limit follows it by file name.
 
@@ -50,7 +52,7 @@ The **Usage report** tab totals what each app downloaded and uploaded, for today
 
 ## Removing everything
 
-1. Untick **Start with Windows** if you ticked it, close Sluice and delete its folder.
+1. Untick **Start with Windows** if you ticked it, choose **Exit** from the icon by the clock, and delete Sluice's folder.
 2. To remove the driver, run PowerShell as administrator and use `.\tools\Uninstall-Driver.ps1`. If you used the official installer, remove **Windows Packet Filter** in Settings > Apps instead.
 
 ## Checking that nothing is being held
