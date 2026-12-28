@@ -26,7 +26,8 @@ internal sealed class Bucket
     private int waitingBytes;
 
     private double Burst => Math.Max(Rate * 0.04, 4 * PacketLayout.MaxFrame);
-    private int QueueLimit => (int)Math.Min(Math.Max(Rate * 0.25, 64 * 1024), 8 * 1024 * 1024);
+    // About a quarter second of traffic, so a very low cap does not build up seconds of delay.
+    private int QueueLimit => (int)Math.Min(Math.Max(Rate * 0.25, 16 * 1024), 8 * 1024 * 1024);
 
     private void Refill(long now)
     {

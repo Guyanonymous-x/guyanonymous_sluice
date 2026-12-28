@@ -10,8 +10,10 @@ internal struct PacketInfo
     public ushort SourcePort;
     public ushort TargetPort;
     public ulong SourceHigh, SourceLow, TargetHigh, TargetLow;
-    /// <summary>A TCP acknowledgement carrying no data. These are never held back.</summary>
+    /// <summary>A TCP acknowledgement carrying no data, or a tiny UDP datagram. These are never held back.</summary>
     public bool BareAcknowledgement;
+    /// <summary>A packet that opens a TCP connection.</summary>
+    public bool Opening;
 
     public readonly FlowKey Flow(bool outbound) => outbound
         ? new FlowKey(Protocol, Ipv6, SourcePort, TargetPort, TargetHigh, TargetLow)
@@ -22,6 +24,7 @@ internal static unsafe class Packets
 {
     private const byte Tcp = 6;
     private const byte Udp = 17;
+    private const int SmallDatagram = 32;
 
     private static ushort Read16(byte* at) => (ushort)((at[0] << 8) | at[1]);
 
@@ -131,10 +134,17 @@ internal static unsafe class Packets
         info.SourcePort = Read16(segment);
         info.TargetPort = Read16(segment + 2);
 
+        // Over UDP (torrents, QUIC) acknowledgements look like any datagram, only tiny.
+        if (protocol == Udp)
+        {
+            info.BareAcknowledgement = transportLength - 8 <= SmallDatagram;
+        }
+
         if (protocol == Tcp && transport + 20 <= length)
         {
             int headerLength = (segment[12] >> 4) * 4;
             info.BareAcknowledgement = segment[13] == 0x10 && transportLength <= headerLength;
+            info.Opening = (segment[13] & 0x02) != 0;
         }
         return true;
     }

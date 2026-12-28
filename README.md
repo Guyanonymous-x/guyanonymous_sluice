@@ -34,7 +34,7 @@ While the driver is installed, **any program on the PC can use it to watch or ch
 Needs the .NET 10 SDK. There are no packages to download.
 
 ```powershell
-dotnet publish src\Sluice.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out
+dotnet publish src\Sluice.csproj -c Release -o out
 ```
 
 ## Licence

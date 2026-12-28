@@ -130,7 +130,8 @@ internal static class Program
                     }
                     var busy = engine.Snapshot()
                         .Where(app => app.Capped || app.DownRate + app.UpRate > 20_000)
-                        .Select(app => $"{Path.GetFileName(app.Path)}{(app.Capped ? "*" : "")} down={app.DownRate} up={app.UpRate}");
+                        .Select(app => $"{Path.GetFileName(app.Path)}{(app.Capped ? "*" : "")} down={app.DownRate} up={app.UpRate}"
+                            + (app.Capped ? $" acks-down={app.FreeDownRate} acks-up={app.FreeUpRate}" : ""));
                     log.WriteLine($"{clock.Elapsed.TotalSeconds,6:0.0} held={(engine.Intercepting ? "yes" : "no")} dropped={engine.Dropped} | {string.Join(" | ", busy)}");
                 }
                 if (engine.Fault != null)

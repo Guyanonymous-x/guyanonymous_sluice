@@ -14,6 +14,13 @@ internal sealed class AppTraffic
     public long UpRate;
     public long CountedDown;
     public long CountedUp;
+    /// <summary>Acknowledgements let through a cap without counting against it (also included in Down and Up).</summary>
+    public long FreeDown;
+    public long FreeUp;
+    public long FreeDownRate;
+    public long FreeUpRate;
+    public long CountedFreeDown;
+    public long CountedFreeUp;
     public int Connections;
     public DateTime LastActive = DateTime.Now;
     public Bucket? DownBucket;
@@ -32,7 +39,8 @@ internal sealed class AppTraffic
     }
 }
 
-internal sealed record AppView(string Path, string Name, long DownRate, long UpRate, long Down, long Up, int Connections, DateTime LastActive, bool Capped);
+internal sealed record AppView(string Path, string Name, long DownRate, long UpRate, long Down, long Up, int Connections, DateTime LastActive, bool Capped,
+    long FreeDownRate = 0, long FreeUpRate = 0);
 
 /// <summary>
 /// The packet loop. With no cap switched on it only looks at copies of the traffic.
@@ -47,6 +55,7 @@ internal sealed class Engine : IDisposable
         public required AppTraffic App;
         public long CheckedAt;
         public long SeenAt;
+        public long RetryAfter;
     }
 
     private readonly object gate = new();
@@ -122,7 +131,7 @@ internal sealed class Engine : IDisposable
             return apps.Values
                 .Where(app => app.Down > 0 || app.Up > 0 || app.Connections > 0)
                 .Select(app => new AppView(app.Path, app.Name, app.DownRate, app.UpRate, app.Down, app.Up, app.Connections, app.LastActive,
-                    app.DownBucket != null || app.UpBucket != null))
+                    app.DownBucket != null || app.UpBucket != null, app.FreeDownRate, app.FreeUpRate))
                 .ToList();
         }
     }
@@ -456,7 +465,7 @@ internal sealed class Engine : IDisposable
         bool bare = false;
         if (length <= PacketLayout.MaxFrame && Packets.TryParse(PacketLayout.DataOf(buffer), length, out PacketInfo info))
         {
-            app = Resolve(info.Flow(outbound), now);
+            app = Resolve(info.Flow(outbound), now, info.Opening);
             bare = info.BareAcknowledgement;
         }
 
@@ -468,6 +477,17 @@ internal sealed class Engine : IDisposable
         }
 
         Bucket? bucket = outbound ? app?.UpBucket : app?.DownBucket;
+        if (bucket != null && bare)
+        {
+            if (outbound)
+            {
+                app!.FreeUp += length;
+            }
+            else
+            {
+                app!.FreeDown += length;
+            }
+        }
         if (bucket == null || bare || bucket.TryPass(length, now))
         {
             app?.Count(outbound, length);
@@ -551,24 +571,36 @@ internal sealed class Engine : IDisposable
         return app;
     }
 
-    private AppTraffic Resolve(FlowKey key, long now)
+    private AppTraffic Resolve(FlowKey key, long now, bool opening)
     {
-        if (flows.TryGetValue(key, out Flow? flow))
+        flows.TryGetValue(key, out Flow? flow);
+        if (flow != null && !opening)
         {
             flow.SeenAt = now;
-            // An unidentified connection is looked up again shortly.
-            if (flow.App != unknown || now - flow.CheckedAt < Stopwatch.Frequency / 5)
+            // An unidentified connection is looked up again: soon at first, then less and less often.
+            if (flow.App != unknown || now - flow.CheckedAt < flow.RetryAfter)
             {
                 return flow.App;
             }
         }
-        if (!processes.TryFind(key, out int processId) && now - processes.RefreshedAt > Stopwatch.Frequency / 50)
+
+        // The owner has to be known from the first packet, or a capped app gets a head start at full speed.
+        // So a new connection has Windows' tables read again straight away.
+        int processId = 0;
+        bool found = !opening && processes.TryFind(key, out processId);
+        long stale = Stopwatch.Frequency / (opening ? 2000 : 500);
+        if (!found && Stopwatch.GetTimestamp() - processes.RefreshedAt > stale)
         {
             processes.Refresh();
+        }
+        if (!found)
+        {
             processes.TryFind(key, out processId);
         }
+
         AppTraffic app = processId == 0 ? unknown : AppOf(processId, now);
-        flows[key] = new Flow { App = app, CheckedAt = now, SeenAt = now };
+        long retry = flow == null || opening ? Stopwatch.Frequency / 200 : Math.Min(flow.RetryAfter * 2, Stopwatch.Frequency / 2);
+        flows[key] = new Flow { App = app, CheckedAt = now, SeenAt = now, RetryAfter = retry };
         return app;
     }
 
@@ -613,6 +645,10 @@ internal sealed class Engine : IDisposable
             app.CountedUp = app.Up;
             app.DownRate = (long)(down / seconds);
             app.UpRate = (long)(up / seconds);
+            app.FreeDownRate = (long)((app.FreeDown - app.CountedFreeDown) / seconds);
+            app.FreeUpRate = (long)((app.FreeUp - app.CountedFreeUp) / seconds);
+            app.CountedFreeDown = app.FreeDown;
+            app.CountedFreeUp = app.FreeUp;
             if (down > 0 || up > 0)
             {
                 app.LastActive = DateTime.Now;

@@ -79,6 +79,7 @@ Measure-Speed '3 cap switched off' $curl 'curl'
 Set-Rules $true
 Start-Sleep -Seconds 4
 Measure-Speed '4 cap switched on again' $curl 'curl'
+Measure-Speed '4 and a new connection' $curl 'curl'
 $engine.Refresh()
 if (-not $engine.HasExited) { $engine.WaitForExit() }
 Get-DriverState 'closed'

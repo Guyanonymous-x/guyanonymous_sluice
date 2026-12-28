@@ -9,3 +9,6 @@ usage.json
 *.unreadable
 *.log
 driver-files/
+# the copy that is run on this PC, and publish output
+app/
+out/

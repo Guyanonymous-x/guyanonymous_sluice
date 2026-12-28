@@ -160,7 +160,7 @@ internal sealed class MainForm : Form
         appGrid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Cap", Width = 44, ReadOnly = true });
         appGrid.Columns.Add(TextColumn("App", 260, false));
         appGrid.Columns.Add(TextColumn("Down now", 110, true));
-        appGrid.Columns.Add(TextColumn("Up now", 110, true));
+        appGrid.Columns.Add(TextColumn("Up now", 170, true));
         appGrid.Columns.Add(TextColumn("Download limit", 120, true));
         appGrid.Columns.Add(TextColumn("Upload limit", 120, true));
         appGrid.Columns.Add(TextColumn("Connections", 90, true));
@@ -313,6 +313,11 @@ internal sealed class MainForm : Form
             return;
         }
         cell.Value = Speed(value);
+        // With an upload cap on, show the capped data and the acknowledgements for downloads apart.
+        if (cell.ColumnIndex == ColumnUp && appGrid.Rows[cell.RowIndex].Cells[ColumnUp].Tag is long free && free >= 1024)
+        {
+            cell.Value = $"{Speed(Math.Max(0, value - free))}  (+{Speed(free)} acks)";
+        }
         cell.FormattingApplied = true;
     }
 
@@ -364,6 +369,7 @@ internal sealed class MainForm : Form
             Put(row, ColumnCap, rule is { Enabled: true });
             Put(row, ColumnApp, view.Name);
             Put(row, ColumnDown, view.DownRate);
+            row.Cells[ColumnUp].Tag = view.FreeUpRate;
             Put(row, ColumnUp, view.UpRate);
             Put(row, ColumnDownLimit, rule?.DownLimit ?? 0L);
             Put(row, ColumnUpLimit, rule?.UpLimit ?? 0L);
@@ -538,7 +544,7 @@ internal sealed class MainForm : Form
 
     private void CapClicked(object? sender, DataGridViewCellEventArgs click)
     {
-        if (click.RowIndex < 0 || click.ColumnIndex != ColumnCap || appGrid.Rows[click.RowIndex].Tag is not string path)
+        if (click.RowIndex < 0 || click.ColumnIndex != ColumnCap || appGrid.Rows[click.RowIndex].Tag is not string path || path.Length == 0)
         {
             return;
         }

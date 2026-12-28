@@ -10,13 +10,17 @@ Sluice needs the Windows Packet Filter driver. Download `Windows.Packet.Filter.3
 .\tools\Install-Driver.ps1 -Msi "$HOME\Downloads\Windows.Packet.Filter.3.6.2.1.x64.msi"
 ```
 
-This checks the file, then adds only the driver, which is signed by Microsoft. If PowerShell refuses to run the script because it came from the internet, unblock it first with `Unblock-File .\tools\Install-Driver.ps1`.
+This checks the file, then adds only the driver, which is signed by Microsoft. If PowerShell will not run the script, unblock the downloaded files and allow local scripts for that window only, then run it again:
+
+```powershell
+Unblock-File .\tools\*.ps1; Set-ExecutionPolicy -Scope Process RemoteSigned
+```
 
 **The official installer.** Double-click the MSI. It installs the same driver, and also adds the developer's code-signing certificate to Windows' Trusted Publishers list, which Sluice does not need.
 
 ## Setting a limit
 
-1. Start `Sluice.exe`. Apps appear as they use the network.
+1. Start `Sluice.exe`. It does not need administrator rights. Apps appear as they use the network. (If Windows says .NET is missing, install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).)
 2. Click the app. To limit one that is not listed, press **Add an app...** and pick its program file.
 3. Type the download and upload limits and choose the unit. `0` means no limit in that direction.
 4. Press **Save limit**.
@@ -58,6 +62,7 @@ The **Usage report** tab totals what each app downloaded and uploaded, for today
 ## Good to know
 
 - Limits count whole packets, so the file data itself arrives a few percent slower than the limit.
+- Acknowledgements are never held back and do not count against a limit (TCP ones with no data, and very small UDP datagrams). Otherwise a low upload limit would choke your downloads. So an app that is downloading fast can show more upload than its limit; the window shows that part as **(+... acks)**.
 - Traffic between programs on the same PC (`localhost`) is not seen or capped.
 - Only Ethernet and Wi-Fi adapters are handled. VPN setups have not been tested.
 - A connection that opens and closes in an instant can be listed as **(unidentified)**.
