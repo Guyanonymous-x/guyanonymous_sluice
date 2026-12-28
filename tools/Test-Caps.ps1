@@ -84,7 +84,7 @@ if (-not $engine.HasExited) { $engine.WaitForExit() }
 Get-DriverState 'closed'
 Measure-Speed '5 Sluice closed' $curl 'curl'
 
-$engine = Start-Sluice (Join-Path $WorkFolder 'run2.log') 60 20
+$engine = Start-Sluice (Join-Path $WorkFolder 'run2.log') 70 45
 Start-Sleep -Seconds 4
 Measure-Speed '6 cap on, before crash' $curl 'curl'
 $engine.WaitForExit()

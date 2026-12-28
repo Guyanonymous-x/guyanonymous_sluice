@@ -156,7 +156,8 @@ internal sealed class MainForm : Form
     private TabPage BuildAppsPage()
     {
         var page = new TabPage("Apps");
-        appGrid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Cap", Width = 44 });
+        // Read only: the click handler changes the rule, and the refresh shows the result.
+        appGrid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Cap", Width = 44, ReadOnly = true });
         appGrid.Columns.Add(TextColumn("App", 260, false));
         appGrid.Columns.Add(TextColumn("Down now", 110, true));
         appGrid.Columns.Add(TextColumn("Up now", 110, true));
@@ -541,11 +542,9 @@ internal sealed class MainForm : Form
         {
             return;
         }
-        appGrid.EndEdit();
         AppRule? rule = AppRule.Find(settings.Rules, path);
         if (rule == null)
         {
-            appGrid.Rows[click.RowIndex].Cells[ColumnCap].Value = false;
             appGrid.Rows[click.RowIndex].Selected = true;
             selectedPath = path;
             LoadEditor();

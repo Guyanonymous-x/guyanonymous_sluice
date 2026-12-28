@@ -114,7 +114,7 @@ internal sealed unsafe class NdisDriver : IDisposable
         {
             return "unknown";
         }
-        return $"{value >> 24}.{(value >> 16) & 0xFF}.{value & 0xFFFF}";
+        return $"{(value >> 12) & 0xF}.{value >> 24}.{(value >> 16) & 0xFF}"; // the driver packs it this way
     }
 
     public List<Adapter> Adapters()

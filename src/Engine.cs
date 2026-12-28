@@ -624,6 +624,11 @@ internal sealed class Engine : IDisposable
         {
             RefreshAdapters();
         }
+
+        if (owners.Count > 2000)
+        {
+            owners.Clear(); // process numbers from long ago
+        }
     }
 
     /// <summary>Releases the adapter and everything being held.</summary>
