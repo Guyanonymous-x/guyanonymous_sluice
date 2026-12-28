@@ -152,6 +152,51 @@ internal sealed unsafe class ProcessMap
         }
     }
 
+    // Many apps do their networking in Windows' shared web component. That traffic belongs to the app
+    // that started it, or blocking and limiting the app would miss it.
+    private static bool IsWebComponent(string path) => path.EndsWith("\\msedgewebview2.exe", StringComparison.OrdinalIgnoreCase);
+
+    private static int ParentOf(int processId)
+    {
+        using SafeProcessHandle process = Native.OpenProcess(0x1000, false, processId);
+        if (process.IsInvalid)
+        {
+            return 0;
+        }
+        var information = new Native.ProcessBasicInformation();
+        int result = Native.NtQueryInformationProcess(process, 0, ref information, Marshal.SizeOf<Native.ProcessBasicInformation>(), out _);
+        return result == 0 ? (int)information.ParentProcessId : 0;
+    }
+
+    /// <summary>The program a process's traffic should be counted against.</summary>
+    public static string OwnerPathOf(int processId)
+    {
+        string path = PathOf(processId);
+        if (!IsWebComponent(path))
+        {
+            return path;
+        }
+        int current = processId;
+        for (int step = 0; step < 4; step++)
+        {
+            current = ParentOf(current);
+            if (current == 0)
+            {
+                break;
+            }
+            string parent = PathOf(current);
+            if (parent.Length == 0)
+            {
+                break;
+            }
+            if (!IsWebComponent(parent))
+            {
+                return parent;
+            }
+        }
+        return path;
+    }
+
     /// <summary>The full path of a process's program file, or just its name when Windows will not say.</summary>
     public static string PathOf(int processId)
     {

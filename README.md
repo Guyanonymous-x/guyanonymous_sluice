@@ -5,7 +5,8 @@ Cap the download and upload speed of any one app on Windows, switch the cap on a
 ## What it does
 
 - **Per-app caps.** A separate download and upload limit for each program, in KB/s, MB/s or Mbit/s.
-- **On and off.** A tick box for each limit, and one button that switches every cap off.
+- **Block.** One tick cuts an app off from the network completely; another gives it back.
+- **On and off.** A tick box for each limit, and one button that switches every limit and block off.
 - **Saved rules.** Limits are remembered. Add, change or remove them at any time, including for apps that are not running.
 - **Live view.** Which apps are on the network, their speed right now, their open connections and who they are talking to.
 - **Usage report.** Downloaded and uploaded totals per app for today, 7 days, 30 days or everything, with CSV export.

@@ -10,8 +10,12 @@ internal sealed class AppRule
     public long DownLimit { get; set; }
     public long UpLimit { get; set; }
     public bool Enabled { get; set; } = true;
+    /// <summary>No network at all, whatever the limits say.</summary>
+    public bool Blocked { get; set; }
 
     public AppRule Copy() => (AppRule)MemberwiseClone();
+
+    public bool HasLimit() => DownLimit > 0 || UpLimit > 0;
 
     /// <summary>The rule for a program file, or null.</summary>
     public static AppRule? Find(IReadOnlyList<AppRule> rules, string path)

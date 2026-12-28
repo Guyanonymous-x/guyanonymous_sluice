@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2 (2026-12-28)
+
+- New: a **Block** tick box cuts an app off from the network completely, both ways, while Sluice is running.
+- Traffic from the shared Edge WebView2 component now counts as the app that uses it, so limits and blocks reach it.
+- Clicking **Cap** on an app with no saved limit now says what to do.
+- The master button reads **Rules are ON / OFF**, as it covers limits and blocks.
+
 ## v1.1 (2026-12-28)
 
 - The X button now tucks Sluice into the icon by the clock, with caps still on, instead of closing it. To quit and release the caps, right-click the icon and choose **Exit**.

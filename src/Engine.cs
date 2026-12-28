@@ -25,6 +25,9 @@ internal sealed class AppTraffic
     public DateTime LastActive = DateTime.Now;
     public Bucket? DownBucket;
     public Bucket? UpBucket;
+    public bool Blocked;
+    /// <summary>Packets thrown away because the app is blocked.</summary>
+    public long Stopped;
 
     public void Count(bool outbound, int bytes)
     {
@@ -40,7 +43,7 @@ internal sealed class AppTraffic
 }
 
 internal sealed record AppView(string Path, string Name, long DownRate, long UpRate, long Down, long Up, int Connections, DateTime LastActive, bool Capped,
-    long FreeDownRate = 0, long FreeUpRate = 0);
+    long FreeDownRate = 0, long FreeUpRate = 0, bool Blocked = false, long Stopped = 0);
 
 /// <summary>
 /// The packet loop. With no cap switched on it only looks at copies of the traffic.
@@ -129,9 +132,9 @@ internal sealed class Engine : IDisposable
         lock (gate)
         {
             return apps.Values
-                .Where(app => app.Down > 0 || app.Up > 0 || app.Connections > 0)
+                .Where(app => app.Down > 0 || app.Up > 0 || app.Connections > 0 || app.Stopped > 0)
                 .Select(app => new AppView(app.Path, app.Name, app.DownRate, app.UpRate, app.Down, app.Up, app.Connections, app.LastActive,
-                    app.DownBucket != null || app.UpBucket != null, app.FreeDownRate, app.FreeUpRate))
+                    app.DownBucket != null || app.UpBucket != null, app.FreeDownRate, app.FreeUpRate, app.Blocked, app.Stopped))
                 .ToList();
         }
     }
@@ -257,9 +260,28 @@ internal sealed class Engine : IDisposable
     private void ApplyRule(AppTraffic app)
     {
         AppRule? rule = capsOn ? AppRule.Find(rules, app.Path) : null;
+        app.Blocked = rule is { Blocked: true };
+        if (app.Blocked)
+        {
+            // Anything waiting its turn must not get out now.
+            Discard(app.DownBucket);
+            Discard(app.UpBucket);
+            app.DownBucket = null;
+            app.UpBucket = null;
+            return;
+        }
         bool active = rule is { Enabled: true };
         app.DownBucket = Adjust(app.DownBucket, active ? rule!.DownLimit : 0);
         app.UpBucket = Adjust(app.UpBucket, active ? rule!.UpLimit : 0);
+    }
+
+    private void Discard(Bucket? bucket)
+    {
+        while (bucket != null && bucket.TryDrain(out HeldPacket packet))
+        {
+            held--;
+            pool.Return(packet.Buffer);
+        }
     }
 
     private Bucket? Adjust(Bucket? bucket, long rate)
@@ -288,7 +310,7 @@ internal sealed class Engine : IDisposable
             ApplyRule(app);
         }
         Flush();
-        bool needed = capsOn && rules.Any(rule => rule.Enabled && (rule.DownLimit > 0 || rule.UpLimit > 0));
+        bool needed = capsOn && rules.Any(rule => rule.Blocked || (rule.Enabled && rule.HasLimit()));
         ChangeMode(needed ? AdapterMode.Tunnel : AdapterMode.Listen);
     }
 
@@ -476,6 +498,13 @@ internal sealed class Engine : IDisposable
             return;
         }
 
+        if (app is { Blocked: true })
+        {
+            app.Stopped++;
+            pool.Return(buffer);
+            return;
+        }
+
         Bucket? bucket = outbound ? app?.UpBucket : app?.DownBucket;
         if (bucket != null && bare)
         {
@@ -565,7 +594,7 @@ internal sealed class Engine : IDisposable
         {
             return owner.App;
         }
-        string path = ProcessMap.PathOf(processId);
+        string path = ProcessMap.OwnerPathOf(processId);
         AppTraffic app = path.Length == 0 ? unknown : AppAt(path);
         owners[processId] = (app, now);
         return app;

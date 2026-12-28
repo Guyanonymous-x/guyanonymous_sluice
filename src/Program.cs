@@ -72,6 +72,8 @@ internal static class Program
         string? picture = Option("--picture");
         if (picture != null)
         {
+            form.Opacity = 0; // the picture is drawn without putting a window on the screen
+            form.ShowInTaskbar = false;
             var later = new System.Windows.Forms.Timer { Interval = int.TryParse(Option("--after"), out int wait) ? wait * 1000 : 4000 };
             later.Tick += (_, _) =>
             {
@@ -152,9 +154,10 @@ internal static class Program
                         log.WriteLine($"rules reloaded on={settings.CapsOn}");
                     }
                     var busy = engine.Snapshot()
-                        .Where(app => app.Capped || app.DownRate + app.UpRate > 20_000)
+                        .Where(app => app.Capped || app.Blocked || app.DownRate + app.UpRate > 20_000)
                         .Select(app => $"{Path.GetFileName(app.Path)}{(app.Capped ? "*" : "")} down={app.DownRate} up={app.UpRate}"
-                            + (app.Capped ? $" acks-down={app.FreeDownRate} acks-up={app.FreeUpRate}" : ""));
+                            + (app.Capped ? $" acks-down={app.FreeDownRate} acks-up={app.FreeUpRate}" : "")
+                            + (app.Blocked ? $" BLOCKED stopped={app.Stopped}" : ""));
                     log.WriteLine($"{clock.Elapsed.TotalSeconds,6:0.0} held={(engine.Intercepting ? "yes" : "no")} dropped={engine.Dropped} | {string.Join(" | ", busy)}");
                 }
                 if (engine.Fault != null)

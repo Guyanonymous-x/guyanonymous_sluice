@@ -31,6 +31,15 @@ internal static class Native
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern bool QueryFullProcessImageNameW(SafeProcessHandle process, uint flags, char[] name, ref int size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ProcessBasicInformation
+    {
+        public IntPtr ExitStatus, PebBaseAddress, AffinityMask, BasePriority, ProcessId, ParentProcessId;
+    }
+
+    [DllImport("ntdll.dll")]
+    public static extern int NtQueryInformationProcess(SafeProcessHandle process, int informationClass, ref ProcessBasicInformation information, int size, out int returned);
 }
 
 /// <summary>A one-shot timer precise to about a millisecond, used to release paced packets.</summary>

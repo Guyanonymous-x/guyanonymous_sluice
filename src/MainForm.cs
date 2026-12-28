@@ -6,12 +6,13 @@ namespace Sluice;
 internal sealed class MainForm : Form
 {
     private const int ColumnCap = 0;
-    private const int ColumnApp = 1;
-    private const int ColumnDown = 2;
-    private const int ColumnUp = 3;
-    private const int ColumnDownLimit = 4;
-    private const int ColumnUpLimit = 5;
-    private const int ColumnConnections = 6;
+    private const int ColumnBlock = 1;
+    private const int ColumnApp = 2;
+    private const int ColumnDown = 3;
+    private const int ColumnUp = 4;
+    private const int ColumnDownLimit = 5;
+    private const int ColumnUpLimit = 6;
+    private const int ColumnConnections = 7;
 
     private static readonly (string Name, long Bytes)[] Units = { ("KB/s", 1024), ("MB/s", 1024 * 1024), ("Mbit/s", 125_000) };
     private static readonly (string Name, int Days)[] Periods = { ("Today", 1), ("Last 7 days", 7), ("Last 30 days", 30), ("All time", 0) };
@@ -199,8 +200,8 @@ internal sealed class MainForm : Form
         tray.Text = "Sluice";
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open Sluice", null, (_, _) => Restore());
-        menu.Items.Add("Caps on / off", null, (_, _) => ToggleMaster());
-        menu.Items.Add("Exit (releases all caps)", null, (_, _) => Exit());
+        menu.Items.Add("All rules on / off", null, (_, _) => ToggleMaster());
+        menu.Items.Add("Exit (lifts every limit and block)", null, (_, _) => Exit());
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += (_, _) => Restore();
         ResumeLayout(true);
@@ -211,6 +212,7 @@ internal sealed class MainForm : Form
         var page = new TabPage("Apps");
         // Read only: the click handler changes the rule, and the refresh shows the result.
         appGrid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Cap", Width = 44, ReadOnly = true });
+        appGrid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Block", Width = 52, ReadOnly = true });
         appGrid.Columns.Add(TextColumn("App", 260, false));
         appGrid.Columns.Add(TextColumn("Down now", 110, true));
         appGrid.Columns.Add(TextColumn("Up now", 170, true));
@@ -244,13 +246,13 @@ internal sealed class MainForm : Form
         buttons.Controls.Add(NewButton("Remove limit", RemoveLimit));
         buttons.Controls.Add(NewButton("Add an app...", AddApp));
 
-        var hint = new Label { AutoSize = true, ForeColor = SystemColors.GrayText, Text = "0 means no limit. Limits are saved and come back next time." };
+        var hint = new Label { AutoSize = true, ForeColor = SystemColors.GrayText, Text = "0 means no limit. Tick Block to cut an app off completely. Both last while Sluice is running." };
         editor.Controls.Add(selectedLabel);
         editor.Controls.Add(limits);
         editor.Controls.Add(buttons);
         editor.Controls.Add(hint);
 
-        var peers = new GroupBox { Dock = DockStyle.Right, Width = 330, Text = "Talking to (last 30 seconds)", Padding = new Padding(8) };
+        var peers = new GroupBox { Dock = DockStyle.Right, Width = 330, Text = "Talking or trying to (last 30 seconds)", Padding = new Padding(8) };
         peers.Controls.Add(peerList);
 
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 170 };
@@ -359,6 +361,10 @@ internal sealed class MainForm : Form
             return;
         }
         cell.Value = Speed(value);
+        if (cell.ColumnIndex is ColumnDown or ColumnUp && settings.CapsOn && appGrid.Rows[cell.RowIndex].Cells[ColumnBlock].Value is true)
+        {
+            cell.Value = "blocked";
+        }
         // With an upload cap on, show the capped data and the acknowledgements for downloads apart.
         if (cell.ColumnIndex == ColumnUp && appGrid.Rows[cell.RowIndex].Cells[ColumnUp].Tag is long free && free >= 1024)
         {
@@ -412,7 +418,14 @@ internal sealed class MainForm : Form
                 rows[view.Path] = row;
             }
             AppRule? rule = AppRule.Find(settings.Rules, view.Path);
-            Put(row, ColumnCap, rule is { Enabled: true });
+            bool limited = rule is { Enabled: true } && rule.HasLimit();
+            bool blocked = rule is { Blocked: true };
+            if (!Equals(row.Cells[ColumnBlock].Value, blocked))
+            {
+                row.Cells[ColumnBlock].Value = blocked;
+                appGrid.InvalidateRow(row.Index); // the speed cells read this one
+            }
+            Put(row, ColumnCap, limited);
             Put(row, ColumnApp, view.Name);
             Put(row, ColumnDown, view.DownRate);
             row.Cells[ColumnUp].Tag = view.FreeUpRate;
@@ -420,7 +433,10 @@ internal sealed class MainForm : Form
             Put(row, ColumnDownLimit, rule?.DownLimit ?? 0L);
             Put(row, ColumnUpLimit, rule?.UpLimit ?? 0L);
             Put(row, ColumnConnections, (long)view.Connections);
-            row.DefaultCellStyle.BackColor = rule is { Enabled: true } && settings.CapsOn ? Color.FromArgb(224, 242, 254) : SystemColors.Window;
+            row.DefaultCellStyle.BackColor = !settings.CapsOn ? SystemColors.Window
+                : blocked ? Color.FromArgb(254, 226, 226)
+                : limited ? Color.FromArgb(224, 242, 254)
+                : SystemColors.Window;
         }
         if (appGrid.SortedColumn != null)
         {
@@ -451,31 +467,34 @@ internal sealed class MainForm : Form
     {
         bool working = engine != null && engine.Fault == null;
         bool on = settings.CapsOn && working;
-        masterButton.Text = !working ? "Caps unavailable" : on ? "Caps are ON" : "Caps are OFF";
+        masterButton.Text = !working ? "Rules unavailable" : on ? "Rules are ON" : "Rules are OFF";
         masterButton.BackColor = on ? Color.FromArgb(22, 101, 52) : Color.FromArgb(226, 232, 240);
         masterButton.ForeColor = on ? Color.White : Color.Black;
         masterButton.Enabled = working;
 
-        int active = settings.Rules.Count(rule => rule.Enabled);
+        int limits = settings.Rules.Count(rule => !rule.Blocked && rule.Enabled && rule.HasLimit());
+        int blocks = settings.Rules.Count(rule => rule.Blocked);
         statusLabel.ForeColor = SystemColors.ControlText;
         if (engine == null || engine.Fault != null)
         {
             statusLabel.ForeColor = Color.Firebrick;
             statusLabel.Text = engine == null
                 ? engineProblem + " See docs\\GUIDE.md, \"Installing the driver\"."
-                : "Stopped: " + engine.Fault + " All caps are off. Restart Sluice.";
+                : "Stopped: " + engine.Fault + " All limits and blocks are off. Restart Sluice.";
         }
         else if (!settings.CapsOn)
         {
-            statusLabel.Text = "Every cap is switched off. Watching traffic only.";
+            statusLabel.Text = "Every limit and block is switched off. Watching traffic only.";
         }
-        else if (engine.Intercepting)
+        else if (limits + blocks > 0)
         {
-            statusLabel.Text = active == 1 ? "1 app limit switched on." : $"{active} app limits switched on.";
+            string limited = limits == 0 ? "" : limits == 1 ? "1 app limited. " : $"{limits} apps limited. ";
+            string blocked = blocks == 0 ? "" : blocks == 1 ? "1 app blocked." : $"{blocks} apps blocked.";
+            statusLabel.Text = (limited + blocked).Trim();
         }
         else
         {
-            statusLabel.Text = "Watching traffic. No limits switched on yet.";
+            statusLabel.Text = "Watching traffic. Nothing is limited or blocked.";
         }
 
         // The icon by the clock says whether anything is being held.
@@ -521,13 +540,17 @@ internal sealed class MainForm : Form
         }
         if (selectedPath.Length == 0)
         {
-            selectedLabel.Text = "Traffic Sluice could not match to a program. It cannot be capped.";
+            selectedLabel.Text = "Traffic Sluice could not match to a program. It cannot be limited or blocked.";
         }
         else
         {
             selectedLabel.Text = $"{AppNames.For(selectedPath)}\n{selectedPath}";
         }
         AppRule? rule = AppRule.Find(settings.Rules, selectedPath);
+        if (rule is { Blocked: true })
+        {
+            selectedLabel.Text += "\nAll network access is blocked.";
+        }
         downBox.Value = ToUnit(rule?.DownLimit ?? 0);
         upBox.Value = ToUnit(rule?.UpLimit ?? 0);
     }
@@ -582,7 +605,12 @@ internal sealed class MainForm : Form
             return;
         }
         AppRule? rule = AppRule.Find(settings.Rules, selectedPath);
-        if (rule != null)
+        if (rule is { Blocked: true })
+        {
+            rule.DownLimit = 0; // the block is separate, and stays
+            rule.UpLimit = 0;
+        }
+        else if (rule != null)
         {
             settings.Rules.Remove(rule);
         }
@@ -594,23 +622,77 @@ internal sealed class MainForm : Form
 
     private void CapClicked(object? sender, DataGridViewCellMouseEventArgs click)
     {
-        if (click.Button != MouseButtons.Left || click.RowIndex < 0 || click.ColumnIndex != ColumnCap
+        if (click.Button != MouseButtons.Left || click.RowIndex < 0 || click.ColumnIndex is not (ColumnCap or ColumnBlock)
             || appGrid.Rows[click.RowIndex].Tag is not string path || path.Length == 0)
         {
             return;
         }
+        if (click.ColumnIndex == ColumnBlock)
+        {
+            ToggleBlock(path);
+            return;
+        }
         AppRule? rule = AppRule.Find(settings.Rules, path);
-        if (rule == null)
+        if (rule == null || !rule.HasLimit())
         {
             appGrid.Rows[click.RowIndex].Selected = true;
             selectedPath = path;
             LoadEditor();
+            MessageBox.Show(this,
+                $"There is no limit saved for {AppNames.For(path)} yet.\n\nType a download or upload limit in the boxes below (0 means no limit), then press Save limit. That ticks Cap for you.",
+                Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             downBox.Focus();
-            selectedLabel.Text += "\nType a limit, then press Save limit.";
+            downBox.Select(0, downBox.Text.Length);
             return;
         }
         rule.Enabled = !rule.Enabled;
         RulesChanged();
+    }
+
+    private void ToggleBlock(string path)
+    {
+        AppRule? rule = AppRule.Find(settings.Rules, path);
+        if (rule is { Blocked: true })
+        {
+            rule.Blocked = false;
+            if (!rule.HasLimit())
+            {
+                settings.Rules.Remove(rule);
+                added.Add(path); // stays listed, so it can be blocked again
+            }
+        }
+        else
+        {
+            if (!ConfirmBlock(path))
+            {
+                return;
+            }
+            if (rule == null)
+            {
+                rule = new AppRule();
+                settings.Rules.Add(rule);
+            }
+            rule.Path = path;
+            rule.Blocked = true;
+            added.Remove(path);
+        }
+        RulesChanged();
+        if (path == selectedPath)
+        {
+            LoadEditor();
+        }
+    }
+
+    // Blocking Windows' own networking would cut off far more than one app.
+    private bool ConfirmBlock(string path)
+    {
+        if (path != "System" && !Path.GetFileName(path).Equals("svchost.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        return MessageBox.Show(this,
+            "This is part of Windows itself. Blocking it can stop name lookups, so that no app can reach the internet by name, and it stops updates.\n\nBlock it anyway?",
+            Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
     }
 
     private void AddApp()
@@ -770,7 +852,7 @@ internal sealed class MainForm : Form
             settings.TrayHintShown = true;
             SaveSettings();
             tray.ShowBalloonTip(8000, "Sluice is still running",
-                "Your caps stay on. Right-click the icon by the clock and choose Exit to quit. If you cannot see it, look under the ^ arrow.", ToolTipIcon.Info);
+                "Your limits and blocks stay on. Right-click the icon by the clock and choose Exit to quit. If you cannot see it, look under the ^ arrow.", ToolTipIcon.Info);
         }
     }
 

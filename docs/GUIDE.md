@@ -25,18 +25,27 @@ Unblock-File .\tools\*.ps1; Set-ExecutionPolicy -Scope Process RemoteSigned
 3. Type the download and upload limits and choose the unit. `0` means no limit in that direction.
 4. Press **Save limit**.
 
-A capped app's row turns blue, and its speed settles at about the limit within a couple of seconds.
+A capped app's row turns blue, and its speed settles at about the limit within a couple of seconds. **Cap** only switches a saved limit on and off.
+
+## Blocking an app
+
+Tick **Block** on its row. All its network access stops at once, both ways, including downloads already under way. Its row turns red and its speeds read **blocked**. Untick to give the network back.
+
+- A block lasts only while Sluice is running, like a limit. For a block that stays without Sluice, use Windows Firewall.
+- `ping` still works, because Windows does not say which program a ping belongs to.
+- A blocked app can still look up names, since Windows' own service does that for it, but it cannot connect.
+- Helper programs with a different file name are separate apps: block them too. Apps that do their networking in the shared Edge WebView2 component are covered.
 
 | To do this | Do this |
 |---|---|
 | Pause one limit | Untick **Cap** on its row |
-| Pause every limit | Press **Caps are ON** |
+| Switch every limit and block off | Press **Rules are ON** |
 | Change a limit | Click the app, change the numbers, **Save limit** |
 | Forget a limit | Click the app, **Remove limit** |
 | Keep it running out of the way | Press **X** or minimise: Sluice moves to the icon by the clock, caps still on |
 | Bring the window back | Double-click that icon, or start Sluice again |
 | Have caps back after a restart | Tick **Start with Windows**: Sluice then starts by the clock when you sign in. Started by you, it opens its window |
-| Stop completely | Right-click the icon by the clock and choose **Exit**. All caps are released |
+| Stop completely | Right-click the icon by the clock and choose **Exit**. All limits and blocks are lifted |
 
 Windows often puts new icons under the **^** arrow beside the clock. Drag Sluice's icon out onto the taskbar to keep it in view. From a script, `Sluice.exe --exit` quits it the same way.
 
@@ -61,7 +70,7 @@ The **Usage report** tab totals what each app downloaded and uploaded, for today
 .\Sluice.exe --check check.txt
 ```
 
-`check.txt` lists each adapter. `mode Off` means the driver is not touching its traffic. `Listen` means Sluice is only watching copies, and `Tunnel` means a cap is switched on.
+`check.txt` lists each adapter. `mode Off` means the driver is not touching its traffic. `Listen` means Sluice is only watching copies, and `Tunnel` means a limit or block is switched on.
 
 ## Good to know
 
@@ -71,5 +80,5 @@ The **Usage report** tab totals what each app downloaded and uploaded, for today
 - Only Ethernet and Wi-Fi adapters are handled. VPN setups have not been tested.
 - A connection that opens and closes in an instant can be listed as **(unidentified)**.
 - Windows services share `svchost.exe`, so they share one row and one limit.
-- While a limit is switched on, all network traffic passes through Sluice to be sorted. If Sluice crashes, the driver lets the traffic flow again by itself.
+- While a limit or block is switched on, all network traffic passes through Sluice to be sorted. If Sluice crashes, the driver lets the traffic flow again by itself.
 - Some anti-cheat systems dislike network filter drivers.
