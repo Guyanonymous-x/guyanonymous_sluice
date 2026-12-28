@@ -1,0 +1,10 @@
+# build output
+src/bin/
+src/obj/
+# release archives are attached to GitHub releases instead
+releases/
+# what the app writes while it runs
+settings.json
+usage.json
+*.unreadable
+*.log
