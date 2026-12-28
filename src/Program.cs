@@ -25,11 +25,12 @@ internal static class Program
         // Two copies would fight over the network adapter.
         using var only = new Mutex(true, @"Local\Guyanonymous.Sluice", out bool first);
         bool headless = args.Contains("--headless");
+        using var showMe = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Guyanonymous.Sluice.Show");
         if (!first)
         {
             if (!headless)
             {
-                MessageBox.Show("Sluice is already running. Look for its icon by the clock.", "Sluice");
+                showMe.Set(); // the running copy brings its window up
             }
             return 2;
         }
@@ -43,7 +44,14 @@ internal static class Program
         }
 
         ApplicationConfiguration.Initialize();
-        using var form = new MainForm(dataFolder);
+        using var form = new MainForm(dataFolder) { StartHidden = args.Contains("--minimized") };
+        ThreadPool.RegisterWaitForSingleObject(showMe, (_, _) =>
+        {
+            if (form.IsHandleCreated && !form.IsDisposed)
+            {
+                form.BeginInvoke(form.Restore);
+            }
+        }, null, Timeout.Infinite, false);
 
         // Build aid: Sluice.exe --picture <file.png> [--page 1] saves a picture of the window and closes.
         string? picture = Option("--picture");

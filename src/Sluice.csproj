@@ -22,6 +22,11 @@
     <Deterministic>true</Deterministic>
     <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
     <DebugType>none</DebugType>
+    <ApplicationIcon>sluice.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="sluice.ico" LogicalName="sluice.ico" />
+  </ItemGroup>
 
 </Project>

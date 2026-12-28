@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Drawing.Drawing2D;
 using System.Text;
 
 namespace Sluice;
@@ -24,6 +23,7 @@ internal sealed class MainForm : Form
     private readonly string? engineProblem;
 
     private readonly Button masterButton = new();
+    private readonly CheckBox startupBox = new();
     private readonly Label statusLabel = new();
     private readonly TabControl tabs = new();
     private readonly DataGridView appGrid = NewGrid();
@@ -69,6 +69,46 @@ internal sealed class MainForm : Form
         refreshTimer.Tick += (_, _) => RefreshView();
         refreshTimer.Start();
         RefreshView();
+
+        if (settings.StartWithWindows)
+        {
+            ApplyStartup(); // keeps the entry pointing here if the folder was moved
+        }
+    }
+
+    /// <summary>Open straight into the icon by the clock.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool StartHidden { get; set; }
+
+    protected override void OnShown(EventArgs args)
+    {
+        base.OnShown(args);
+        if (StartHidden)
+        {
+            WindowState = FormWindowState.Minimized;
+        }
+    }
+
+    /// <summary>Called when Sluice is started again while already running.</summary>
+    public void Restore()
+    {
+        Show();
+        WindowState = FormWindowState.Normal;
+        Activate();
+        tray.Visible = false;
+        RefreshView();
+    }
+
+    private void ApplyStartup()
+    {
+        try
+        {
+            Autostart.Apply(settings.StartWithWindows);
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            MessageBox.Show(this, "Could not change the Start with Windows setting: " + error.Message, Text);
+        }
     }
 
     // ---------------------------------------------------------------- layout
@@ -120,7 +160,7 @@ internal sealed class MainForm : Form
         ClientSize = new Size(1060, 640);
         MinimumSize = new Size(900, 520);
         StartPosition = FormStartPosition.CenterScreen;
-        Icon = DrawIcon();
+        Icon = LoadIcon(SystemInformation.IconSize);
 
         var header = new Panel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(12, 10, 12, 10) };
         masterButton.Dock = DockStyle.Left;
@@ -131,8 +171,19 @@ internal sealed class MainForm : Form
         statusLabel.Dock = DockStyle.Fill;
         statusLabel.TextAlign = ContentAlignment.MiddleLeft;
         statusLabel.Padding = new Padding(14, 0, 0, 0);
+        startupBox.Dock = DockStyle.Right;
+        startupBox.AutoSize = true;
+        startupBox.Text = "Start with Windows";
+        startupBox.Checked = settings.StartWithWindows;
+        startupBox.CheckedChanged += (_, _) =>
+        {
+            settings.StartWithWindows = startupBox.Checked;
+            SaveSettings();
+            ApplyStartup();
+        };
         header.Controls.Add(statusLabel);
         header.Controls.Add(masterButton);
+        header.Controls.Add(startupBox);
 
         tabs.Dock = DockStyle.Fill;
         tabs.TabPages.Add(BuildAppsPage());
@@ -142,7 +193,7 @@ internal sealed class MainForm : Form
         Controls.Add(tabs);
         Controls.Add(header);
 
-        tray.Icon = Icon;
+        tray.Icon = LoadIcon(SystemInformation.SmallIconSize);
         tray.Text = "Sluice";
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open Sluice", null, (_, _) => Restore());
@@ -250,22 +301,10 @@ internal sealed class MainForm : Form
         return button;
     }
 
-    private static Icon DrawIcon()
+    private static Icon LoadIcon(Size size)
     {
-        using var picture = new Bitmap(32, 32);
-        using (Graphics art = Graphics.FromImage(picture))
-        {
-            art.SmoothingMode = SmoothingMode.AntiAlias;
-            using var back = new SolidBrush(Color.FromArgb(22, 78, 99));
-            using var water = new SolidBrush(Color.FromArgb(56, 189, 248));
-            using var gate = new SolidBrush(Color.FromArgb(241, 245, 249));
-            art.FillEllipse(back, 0, 0, 31, 31);
-            art.FillRectangle(water, 5, 9, 9, 17);
-            art.FillRectangle(water, 18, 21, 9, 5);
-            art.FillRectangle(gate, 14, 4, 4, 17);
-            art.FillRectangle(gate, 9, 4, 14, 3);
-        }
-        return Icon.FromHandle(picture.GetHicon());
+        using Stream file = typeof(MainForm).Assembly.GetManifestResourceStream("sluice.ico")!;
+        return new Icon(file, size);
     }
 
     // Table columns do not follow the screen's scaling by themselves.
@@ -431,6 +470,10 @@ internal sealed class MainForm : Form
         {
             statusLabel.Text = "Watching traffic. No limits switched on yet.";
         }
+
+        // The icon by the clock says whether anything is being held.
+        string hint = "Sluice - " + statusLabel.Text;
+        tray.Text = hint.Length > 127 ? hint[..127] : hint;
     }
 
     private void UpdatePeers()
@@ -696,15 +739,6 @@ internal sealed class MainForm : Form
             tray.Visible = true;
             Hide();
         }
-    }
-
-    private void Restore()
-    {
-        Show();
-        WindowState = FormWindowState.Normal;
-        Activate();
-        tray.Visible = false;
-        RefreshView();
     }
 
     protected override void OnFormClosed(FormClosedEventArgs args)

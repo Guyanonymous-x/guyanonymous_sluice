@@ -35,6 +35,7 @@ internal sealed class AppRule
 internal sealed class Settings
 {
     public bool CapsOn { get; set; } = true;
+    public bool StartWithWindows { get; set; }
     public string Unit { get; set; } = "MB/s";
     public List<AppRule> Rules { get; set; } = new();
 

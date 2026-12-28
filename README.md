@@ -10,10 +10,11 @@ Cap the download and upload speed of any one app on Windows, switch the cap on a
 - **Live view.** Which apps are on the network, their speed right now, their open connections and who they are talking to.
 - **Usage report.** Downloaded and uploaded totals per app for today, 7 days, 30 days or everything, with CSV export.
 - **Lets go cleanly.** Caps exist only while Sluice is running. Close it and nothing stays limited.
+- **Out of the way.** Minimises to the icon by the clock, and can start with Windows if you want your caps back after a restart.
 
 ## What you need
 
-- Windows 10 or 11, 64-bit.
+- Windows 10 or 11, 64-bit. (Tested on Windows 11 only.)
 - The [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
 - The [Windows Packet Filter](https://github.com/wiresock/ndisapi/releases/tag/v3.6.2) driver, version 3.6.2, by NT KERNEL. It is free for personal, non-commercial use and is not included with Sluice.
 
